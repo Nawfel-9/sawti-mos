@@ -13,6 +13,11 @@ are the same in every language. Texts are in `i18n.js`.
 Each rating is sent at once to a Google Sheet through a Google Apps Script web app. If the connection drops,
 ratings wait in the browser and are sent later. A listener who reloads the page resumes where they stopped.
 
+The stars at the top are the clips: 3 rows of 16, one star filled per rated clip. After each full row the listener
+may go on or stop, so someone in a hurry still gives 16 ratings (about 4 minutes). The order is random, so a
+shorter test covers the systems at random. The first clip needs a press on play; the next ones start by themselves.
+The last screen has a share button and lets another person take the test on the same device.
+
 The page never names the systems. Which system made which clip (`key.csv`) stays in the Sawti repository
 (`sawti_tts/runs/eval/mos/key.csv`, git-ignored). Do not add it here: this repository is public.
 
@@ -21,6 +26,8 @@ The page never names the systems. Which system made which clip (`key.csv`) stays
 | file | what |
 |---|---|
 | `index.html`, `style.css`, `app.js` | the page (no build step, no external libraries) |
+| `fonts/` | the Alexandria typeface (SIL Open Font License, `OFL.txt`), cut down to the letters used |
+| `share.png` | the picture shown when the link is shared (WhatsApp, Facebook…) |
 | `i18n.js` | interface texts in Darija, English and French |
 | `config.js` | the Apps Script URL; empty = test mode, nothing is saved |
 | `clips/clip_001.wav` … `clip_048.wav` | the clips, 16 kHz mono, loudness-matched |
@@ -56,7 +63,7 @@ Tab `ratings`, one row per event:
 | `session_id` | random id per listener (no name, no email) |
 | `event` | `start`, `rating` or `finish` |
 | `clip` | `clip_001` … (ratings only) |
-| `position` | 1 = first clip this listener heard |
+| `position` | 1 = first clip this listener heard; on `finish`, how many clips were rated (a listener who stops, then goes on, has two `finish` rows) |
 | `naturalness`, `intelligibility` | 1–5 |
 | `plays` | times the clip was played from the start |
 | `seconds` | from the first play to pressing Next |
