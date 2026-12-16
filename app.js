@@ -10,7 +10,8 @@ const audio = new Audio();
 audio.preload = "auto";
 let clips = [];
 let state = null;
-let current = { plays: 0, firstPlay: null, heardToEnd: false };
+let current = { plays: 0, firstPlay: null, heardToEnd: false, failed: false };
+const ROW = 16; // clips per row of stars; a listener may stop after any full row
 let lang = "ary";
 
 // ---------- storage (survives a reload, so a listener can resume) ----------
@@ -54,11 +55,13 @@ function setLanguage(code) {
   document.documentElement.dir = LANGS[lang].dir;
   document.title = t("title");
   for (const el of document.querySelectorAll("[data-i18n]")) el.textContent = t(el.dataset.i18n);
-  $("lead").innerHTML = t("lead", { n: `<strong>${clips.length || 48}</strong>` });
+  $("lead").textContent = t("lead");
+  $("length").textContent = t("length", { n: clips.length || 48, row: ROW });
   fillSelect(document.querySelector('select[name="region"]'), REGIONS);
   fillSelect(document.querySelector('select[name="age_range"]'), AGES);
   for (const scale of document.querySelectorAll(".options")) buildScale(scale);
   for (const b of $("lang").children) b.setAttribute("aria-pressed", String(b.dataset.lang === lang));
+  drawStars();
   if (state) refreshRateTexts();
 }
 
@@ -70,6 +73,36 @@ function buildSwitcher() {
     const code = e.target.closest("button")?.dataset.lang;
     if (code) setLanguage(code);
   });
+}
+
+// ---------- stars: one per clip, the eight-pointed star of zellige ----------
+function starPath(radius, x = 0, y = 0) {
+  const inner = radius * Math.cos(Math.PI / 4) / Math.cos(Math.PI / 8);
+  const points = Array.from({ length: 16 }, (_, i) => {
+    const r = i % 2 ? inner : radius;
+    const a = (i * Math.PI) / 8;
+    return `${(x + r * Math.cos(a)).toFixed(3)} ${(y + r * Math.sin(a)).toFixed(3)}`;
+  });
+  return `M${points.join("L")}Z`;
+}
+function drawStars() {
+  const n = clips.length || 48;
+  const done = state ? state.index : 0;
+  const rtl = LANGS[lang].dir === "rtl";
+  const el = $("stars");
+  el.setAttribute("viewBox", `0 0 ${ROW} ${Math.ceil(n / ROW)}`);
+  el.setAttribute("aria-valuemax", n);
+  el.setAttribute("aria-valuenow", done);
+  el.setAttribute("aria-label", t("progress", { i: done, n }));
+  el.innerHTML = Array.from({ length: n }, (_, i) => {
+    const column = i % ROW;
+    const line = Math.floor(i / ROW);
+    const x = (rtl ? ROW - 1 - column : column) + 0.5;
+    // the colour only follows the place in the pattern, never the rating
+    // before the test: the full pattern, as a picture of what is to be filled
+    const look = !state || i < done ? `done-${(column + line) % 3}` : !state.finished && i === done ? "now" : "";
+    return `<path class="${look}" d="${starPath(0.49, x, line + 0.5)}"/>`;
+  }).join("");
 }
 
 // ---------- order: random per listener, never the same sentence twice in a row ----------
@@ -128,6 +161,8 @@ function showSaveState() {
   el.className = `save-state ${failed ? "bad" : "ok"}`;
   $("done-state").textContent = failed ? t("failed", { n: pending }) : pending ? t("stillSaving") : t("allSaved");
   $("retry").hidden = !failed;
+  $("restart").hidden = pending > 0; // the next person's answers must not replace unsent ones
+  $("pause-lead").textContent = pending ? t("pausePending") : t("pauseLead");
 }
 function row(event, extra = {}) {
   return {
@@ -142,34 +177,58 @@ function row(event, extra = {}) {
 
 // ---------- screens ----------
 function show(name) {
-  for (const s of ["welcome", "rate", "done"]) $(`screen-${s}`).hidden = s !== name;
+  for (const s of ["welcome", "rate", "pause", "done"]) $(`screen-${s}`).hidden = s !== name;
   window.scrollTo({ top: 0 });
 }
 
 function refreshRateTexts() {
   $("progress-label").textContent = t("progress", { i: Math.min(state.index + 1, state.order.length), n: state.order.length });
-  $("play-hint").textContent = current.heardToEnd ? t("hintRate") : t("hintPlay");
+  $("pause-title").textContent = t("pauseTitle", { i: state.index, n: state.order.length });
   $("play").setAttribute("aria-label", audio.paused ? t("play") : t("pause"));
+  $("stop").hidden = state.index < ROW;
+  $("resume").hidden = state.index >= state.order.length;
+  showHint();
   showSaveState();
+}
+function showHint() {
+  const key = current.failed ? "loadError" : current.heardToEnd ? "hintRate" : audio.paused ? "hintPlay" : "hintPlaying";
+  $("play-hint").textContent = t(key);
 }
 
 function showClip() {
-  const n = state.order.length;
-  $("progress-bar").style.width = `${(state.index / n) * 100}%`;
-  current = { plays: 0, firstPlay: null, heardToEnd: false };
-  audio.src = `clips/${state.order[state.index]}.wav`;
-  $("track-bar").style.width = "0";
+  current = { plays: 0, firstPlay: null, heardToEnd: false, failed: false };
+  audio.src = clipUrl(state.index);
+  showPlayed(0);
   for (const input of document.querySelectorAll(".scale input")) input.checked = false;
   $("q-natural").disabled = true;
   $("q-clear").disabled = true;
   $("next").disabled = true;
   setPlaying(false);
+  drawStars();
   refreshRateTexts();
+  if (state.index + 1 < state.order.length) fetch(clipUrl(state.index + 1)).catch(() => {}); // ready for the next one
+}
+const clipUrl = (i) => `clips/${state.order[i]}.wav`;
+
+function showPlayed(share) {
+  $("play-ring").style.strokeDasharray = `${share * 100} 100`;
+}
+
+function startClip() {
+  if (audio.ended || audio.currentTime === 0) {
+    audio.currentTime = 0;
+    current.plays += 1;
+    current.firstPlay ??= Date.now();
+  }
+  audio.play().catch((e) => {
+    // a browser that refuses to start by itself: the listener presses play, as for the first clip
+    if (e.name === "NotAllowedError") { current.plays = 0; current.firstPlay = null; }
+  });
 }
 
 function setPlaying(on) {
-  $("icon-play").hidden = on;
-  $("icon-pause").hidden = !on;
+  $("icon-play").toggleAttribute("hidden", on);
+  $("icon-pause").toggleAttribute("hidden", !on);
   $("play").setAttribute("aria-label", on ? t("pause") : t("play"));
 }
 
@@ -192,23 +251,52 @@ function next() {
     seconds: Math.round((Date.now() - current.firstPlay) / 100) / 10,
   }));
   state.index += 1;
-  if (state.index >= state.order.length) {
-    state.queue.push(row("finish", { position: state.index }));
-    state.finished = true;
-    save();
-    show("done");
-  } else {
-    save();
-    showClip();
-  }
+  if (state.index >= state.order.length) { finish(); return; }
+  save();
+  showClip();
+  if (state.index % ROW === 0) show("pause");
+  else startClip();
   flush();
 }
 
+// All clips rated, or the listener stops after a full row. The order is random, so a shorter test
+// still rates every system; "finish" says how many clips were rated.
+function finish() {
+  audio.pause();
+  state.queue.push(row("finish", { position: state.index }));
+  state.finished = true;
+  save();
+  drawStars();
+  refreshRateTexts();
+  show("done");
+  flush();
+}
+
+function goOn() {
+  state.finished = false;
+  save();
+  show("rate");
+  showClip();
+  startClip();
+}
+
 // ---------- events ----------
+function markMissing(form) {
+  for (const el of form.querySelectorAll("fieldset, .field, .consent")) {
+    el.classList.toggle("missing", Boolean(el.querySelector(":invalid")));
+  }
+  return form.querySelector("input:invalid, select:invalid");
+}
+$("profile").addEventListener("change", (e) => {
+  if ($("profile-error").hidden) return;
+  $("profile-error").hidden = !markMissing(e.currentTarget);
+});
 $("profile").addEventListener("submit", (e) => {
   e.preventDefault();
   const form = e.target;
-  if (!form.checkValidity()) { $("profile-error").hidden = false; return; }
+  const missing = markMissing(form);
+  $("profile-error").hidden = !missing;
+  if (missing) { missing.focus(); return; }
   const data = new FormData(form);
   state = {
     session: newId(),
@@ -232,30 +320,57 @@ $("profile").addEventListener("submit", (e) => {
 
 $("play").addEventListener("click", () => {
   if (!audio.paused) { audio.pause(); return; }
-  if (audio.ended || audio.currentTime === 0) {
-    audio.currentTime = 0;
-    current.plays += 1;
-    current.firstPlay ??= Date.now();
+  if (current.failed) {
+    current = { plays: 0, firstPlay: null, heardToEnd: false, failed: false };
+    audio.load();
   }
-  audio.play();
+  startClip();
 });
-audio.addEventListener("play", () => setPlaying(true));
-audio.addEventListener("pause", () => setPlaying(false));
+audio.addEventListener("play", () => { setPlaying(true); showHint(); });
+audio.addEventListener("pause", () => { setPlaying(false); showHint(); });
+audio.addEventListener("error", () => { current.failed = true; setPlaying(false); showHint(); });
 audio.addEventListener("timeupdate", () => {
-  if (audio.duration) $("track-bar").style.width = `${(audio.currentTime / audio.duration) * 100}%`;
+  if (audio.duration) showPlayed(audio.currentTime / audio.duration);
 });
 audio.addEventListener("ended", () => {
   setPlaying(false);
   current.heardToEnd = true;
   $("q-natural").disabled = false;
   $("q-clear").disabled = false;
-  $("play-hint").textContent = t("hintRate");
+  showPlayed(1);
+  showHint();
 });
 document.addEventListener("change", (e) => {
   if (e.target.closest(".scale")) $("next").disabled = !(choice("naturalness") && choice("intelligibility"));
 });
 $("next").addEventListener("click", next);
 $("retry").addEventListener("click", flush);
+$("stop").addEventListener("click", finish);
+$("stop-here").addEventListener("click", finish);
+$("go-on").addEventListener("click", goOn);
+$("resume").addEventListener("click", goOn);
+$("restart").addEventListener("click", () => {
+  if (state.queue.length) return;
+  state = null;
+  localStorage.removeItem(STORE);
+  $("profile").reset();
+  drawStars();
+  show("welcome");
+});
+$("share").addEventListener("click", async () => {
+  const url = location.href.split(/[?#]/)[0];
+  if (navigator.share) {
+    try { await navigator.share({ text: t("shareText"), url }); } catch { /* closed without sharing */ }
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(`${t("shareText")} ${url}`);
+    $("share").textContent = t("copied");
+    setTimeout(() => { $("share").textContent = t("share"); }, 2000);
+  } catch {
+    window.open(`https://wa.me/?text=${encodeURIComponent(`${t("shareText")} ${url}`)}`, "_blank", "noopener");
+  }
+});
 document.addEventListener("keydown", (e) => {
   if (e.code === "Space" && !$("screen-rate").hidden && !["INPUT", "SELECT", "BUTTON"].includes(e.target.tagName)) {
     e.preventDefault();
@@ -266,6 +381,7 @@ document.addEventListener("keydown", (e) => {
 // ---------- start ----------
 (async function init() {
   $("test-banner").hidden = Boolean(CONFIG.endpoint);
+  for (const path of document.querySelectorAll("[data-star]")) path.setAttribute("d", starPath(Number(path.dataset.star)));
   buildSwitcher();
   setLanguage(load(LANG_STORE) || "ary");
   clips = await (await fetch("clips.json")).json();
