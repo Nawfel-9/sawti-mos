@@ -23,14 +23,16 @@ The page never names the systems. Which system made which clip (`key.csv`) stays
 
 ## The clips
 
-Test version `v3`: 32 clips, two kinds of sentences.
+Test version `v4`: 32 clips, two kinds of sentences.
 
 | sentences | systems | clips |
 |---|---|---|
-| plain Darija (4 sentences, speakers F1 and M1) | real recordings, VITS, FastPitch + tuned HiFi-GAN, Habibi fine-tuned, Habibi mix | 20 |
-| Darija with English/French words (6 sentences) | Habibi fine-tuned, Habibi mix | 12 |
+| plain Darija (4 sentences, speakers F1 and M1) | real recordings, eSpeak NG, VITS, FastPitch + tuned HiFi-GAN, Habibi fine-tuned, Habibi mix | 24 |
+| Darija with English/French words (4 sentences) | Habibi fine-tuned, Habibi mix | 8 |
 
-**VITS and FastPitch are rated on plain Darija only.** They were not built to read English or French words, and
+**eSpeak NG is the baseline**: the MOS target is at least 3 and better than eSpeak NG.
+
+**eSpeak NG, VITS and FastPitch are rated on plain Darija only.** They were not built to read English or French words, and
 no real recordings exist for the code-switching sentences. Compare them with the other systems on the plain
 Darija clips only; on code-switching clips only the two Habibi models are compared.
 
@@ -81,7 +83,7 @@ Tab `ratings`, one row per event:
 | `plays` | times the clip was played from the start |
 | `seconds` | from the first play to pressing Next |
 | `native`, `headphones`, `region`, `age_range` | the listener's answers on the first screen |
-| `client_time`, `version` | browser time; test version (`v3`, see [The clips](#the-clips); `v2` and `v1` were earlier sets) |
+| `client_time`, `version` | browser time; test version (`v4`, see [The clips](#the-clips); `v3`, `v2` and `v1` were earlier sets) |
 
 When the test is over: **File → Download → Comma-separated values (.csv)** on the `ratings` tab. Then, in the Sawti repository:
 
@@ -89,7 +91,7 @@ When the test is over: **File → Download → Comma-separated values (.csv)** o
 python -m sawti_tts.evaluation.mos_analyze --sheet <ratings>.csv --drop-bad
 ```
 
-It reads only the rows of the current test version (`v3`), so ratings from an earlier set never mix in.
+It reads only the rows of the current test version (`v4`), so ratings from an earlier set never mix in.
 
 ## Credits
 
