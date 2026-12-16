@@ -208,7 +208,7 @@ function showClip() {
   refreshRateTexts();
   if (state.index + 1 < state.order.length) fetch(clipUrl(state.index + 1)).catch(() => {}); // ready for the next one
 }
-const clipUrl = (i) => `clips/${state.order[i]}.wav`;
+const clipUrl = (i) => `clips/${state.order[i]}.wav?v=${CONFIG.version}`; // a new test set never plays a cached old clip
 
 function showPlayed(share) {
   $("play-ring").style.strokeDasharray = `${share * 100} 100`;
@@ -384,7 +384,7 @@ document.addEventListener("keydown", (e) => {
   for (const path of document.querySelectorAll("[data-star]")) path.setAttribute("d", starPath(Number(path.dataset.star)));
   buildSwitcher();
   setLanguage(load(LANG_STORE) || "ary");
-  clips = await (await fetch("clips.json")).json();
+  clips = await (await fetch(`clips.json?v=${CONFIG.version}`)).json();
   state = load(STORE);
   setLanguage(lang); // again, now that the clip count and any saved session are known
   if (state && state.finished) { show("done"); flush(); return; }

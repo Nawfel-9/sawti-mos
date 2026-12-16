@@ -1,6 +1,6 @@
 # Darija Voice Test (Sawti-TTS MOS)
 
-A one-page blind listening test for the Sawti-TTS evaluation. Listeners hear 48 short Darija clips in a random
+A one-page blind listening test for the Sawti-TTS evaluation. Listeners hear 32 short Darija clips in a random
 order (never the same sentence twice in a row), listen to each to the end, and rate:
 
 - **naturalness** 1–5 (Bad, Poor, Fair, Good, Excellent): this is the MOS;
@@ -13,13 +13,26 @@ are the same in every language. Texts are in `i18n.js`.
 Each rating is sent at once to a Google Sheet through a Google Apps Script web app. If the connection drops,
 ratings wait in the browser and are sent later. A listener who reloads the page resumes where they stopped.
 
-The stars at the top are the clips: 3 rows of 16, one star filled per rated clip. After each full row the listener
+The stars at the top are the clips: 2 rows of 16, one star filled per rated clip. After each full row the listener
 may go on or stop, so someone in a hurry still gives 16 ratings (about 4 minutes). The order is random, so a
 shorter test covers the systems at random. The first clip needs a press on play; the next ones start by themselves.
 The last screen has a share button and lets another person take the test on the same device.
 
 The page never names the systems. Which system made which clip (`key.csv`) stays in the Sawti repository
 (`sawti_tts/runs/eval/mos/key.csv`, git-ignored). Do not add it here: this repository is public.
+
+## The clips
+
+Test version `v3`: 32 clips, two kinds of sentences.
+
+| sentences | systems | clips |
+|---|---|---|
+| plain Darija (4 sentences, speakers F1 and M1) | real recordings, VITS, FastPitch + tuned HiFi-GAN, Habibi fine-tuned, Habibi mix | 20 |
+| Darija with English/French words (6 sentences) | Habibi fine-tuned, Habibi mix | 12 |
+
+**VITS and FastPitch are rated on plain Darija only.** They were not built to read English or French words, and
+no real recordings exist for the code-switching sentences. Compare them with the other systems on the plain
+Darija clips only; on code-switching clips only the two Habibi models are compared.
 
 ## Files
 
@@ -30,7 +43,7 @@ The page never names the systems. Which system made which clip (`key.csv`) stays
 | `share.png` | the picture shown when the link is shared (WhatsApp, Facebook…) |
 | `i18n.js` | interface texts in Darija, English and French |
 | `config.js` | the Apps Script URL; empty = test mode, nothing is saved |
-| `clips/clip_001.wav` … `clip_048.wav` | the clips, 16 kHz mono, loudness-matched |
+| `clips/clip_001.wav` … `clip_032.wav` | the clips, 16 kHz mono, loudness-matched |
 | `clips.json` | clip ids + anonymous sentence groups (used only to space out repeats of a sentence) |
 | `apps-script/Code.gs` | the script that writes ratings into the Sheet |
 
@@ -68,7 +81,7 @@ Tab `ratings`, one row per event:
 | `plays` | times the clip was played from the start |
 | `seconds` | from the first play to pressing Next |
 | `native`, `headphones`, `region`, `age_range` | the listener's answers on the first screen |
-| `client_time`, `version` | browser time; test version (`v2`: Habibi fine-tuned and zero-shot, FastPitch + tuned HiFi-GAN, VITS, eSpeak NG and real recordings, 8 sentences each; `v1` was the first, pre-Habibi set) |
+| `client_time`, `version` | browser time; test version (`v3`, see [The clips](#the-clips); `v2` and `v1` were earlier sets) |
 
 When the test is over: **File → Download → Comma-separated values (.csv)** on the `ratings` tab. Then, in the Sawti repository:
 
@@ -76,7 +89,7 @@ When the test is over: **File → Download → Comma-separated values (.csv)** o
 python -m sawti_tts.evaluation.mos_analyze --sheet <ratings>.csv --drop-bad
 ```
 
-It reads only the rows of the current test version (`v2`), so ratings from an earlier set never mix in.
+It reads only the rows of the current test version (`v3`), so ratings from an earlier set never mix in.
 
 ## Credits
 
